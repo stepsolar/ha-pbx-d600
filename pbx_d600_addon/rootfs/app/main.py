@@ -31,7 +31,7 @@ _LOGGER = logging.getLogger("pbx_d600")
 DATA = Path(os.environ.get("PBX_DATA", "/data"))
 WEB = Path(__file__).parent / "web"
 PORT = int(os.environ.get("PBX_WEB_PORT", "8099"))
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 
 
 def load_options() -> dict:
@@ -65,6 +65,7 @@ class Db:
             CREATE TABLE IF NOT EXISTS unknown (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, raw TEXT
             );
+            CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
             """
         )
         self.con.commit()
@@ -121,6 +122,23 @@ class Db:
             elif r["esito"] in out:
                 out[r["esito"]] += r["n"]
         return out
+
+    def migrate_port_offset(self, extensions: dict[int, str]) -> int:
+        """Una tantum: fino alla 1.1.1 l'interno era quello della porta precedente (porte lette da 1
+        invece che da 0). Sposta ogni interno registrato su quello della porta successiva."""
+        if self.con.execute("SELECT 1 FROM meta WHERE key='port_offset_fixed'").fetchone():
+            return 0
+        by_number = {v: k for k, v in extensions.items()}
+        fixed = 0
+        for row in self.con.execute("SELECT id, interno FROM calls WHERE interno IS NOT NULL").fetchall():
+            port = by_number.get(row["interno"])
+            new = extensions.get(port + 1) if port else None
+            if new:
+                self.con.execute("UPDATE calls SET interno=? WHERE id=?", (new, row["id"]))
+                fixed += 1
+        self.con.execute("INSERT OR REPLACE INTO meta VALUES ('port_offset_fixed', ?)", (datetime.now().isoformat(timespec="seconds"),))
+        self.con.commit()
+        return fixed
 
     def names(self, kind: str) -> dict[str, str]:
         return {r["key"]: r["name"] for r in self.con.execute("SELECT key, name FROM names WHERE kind=?", (kind,))}
@@ -346,6 +364,9 @@ class App:
         """Legge i numeri interni dal centralino (riprova finché risponde)."""
         while not await self.client.load_extension_numbers():
             await asyncio.sleep(30)
+        n = self.db.migrate_port_offset(self.client.extensions)
+        if n:
+            _LOGGER.info("Registro chiamate: corretto l'interno di %s chiamate (porte numerate da 0)", n)
         await self.refresh_forwarding()
         while True:  # rilettura periodica: le deviazioni si possono cambiare anche dai telefoni (#81/#82)
             await asyncio.sleep(300)

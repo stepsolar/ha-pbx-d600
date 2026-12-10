@@ -1,3 +1,7 @@
+## 1.1.2
+- **Corretto l'interno mostrato negli eventi**: il centralino numera le porte degli interni da 0 (come le linee), mentre venivano lette da 1. Ogni chiamata risultava sull'interno precedente: 42 come 41, 43 come 42, 303 come 302. Corretti stato degli interni, interno in linea esterna, chiamate in uscita e riepiloghi.
+- Al primo avvio il registro chiamate esistente viene corretto automaticamente (una sola volta).
+
 ## 1.1.1
 - Plancia ottimizzata per smartphone: intestazione compatta con menu scorrevole, tabelle di Registro, Interni, Deviazioni e Rubrica trasformate in schede leggibili, campi senza zoom automatico su iPhone.
 

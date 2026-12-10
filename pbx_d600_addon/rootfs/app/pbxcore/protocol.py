@@ -31,7 +31,8 @@ Memoria (deviazioni, porta P = 1..32):
   0x2380+P-1  porta di destinazione (0-based) per le modalità 1-2
   0x2480+(P-1)*16  numero esterno: [n. cifre][cifre BCD nibble invertiti, 0xD riempimento]
 
-Le linee esterne nei messaggi partono da 0 (T=0 -> linea 1); le porte interni da 1.
+Nei messaggi sia le linee esterne (T) sia le porte degli interni (P) partono da 0:
+T=0 -> linea 1, P=0 -> porta 1 (primo interno della tabella). Il parser restituisce valori da 1.
 """
 from __future__ import annotations
 
@@ -175,11 +176,11 @@ def parse(frame: bytes) -> Message:
     if cmd == CMD_COMMIT_ACK:
         return Message("commit_ack", frame)
     if cmd == CMD_OFFHOOK and args:
-        return Message("off_hook", frame, port=args[0])
+        return Message("off_hook", frame, port=args[0] + 1)
     if cmd == CMD_ONHOOK and args:
-        return Message("on_hook", frame, port=args[0])
+        return Message("on_hook", frame, port=args[0] + 1)
     if cmd == CMD_EXT_RING and args:
-        return Message("ext_ringing", frame, port=args[0])
+        return Message("ext_ringing", frame, port=args[0] + 1)
     if cmd == CMD_TRUNK_RING and args:
         return Message("trunk_ringing", frame, trunk=args[0] + 1, trunk_raw=args[0])
     if cmd == CMD_TRUNK_FREE and args:
@@ -187,7 +188,7 @@ def parse(frame: bytes) -> Message:
     if cmd == CMD_TRUNK_SEIZE and args:
         return Message("trunk_seized", frame, trunk=args[0] + 1, trunk_raw=args[0])
     if cmd == CMD_CONNECT and len(args) >= 2:
-        return Message("trunk_connected", frame, trunk=args[0] + 1, trunk_raw=args[0], port=args[1])
+        return Message("trunk_connected", frame, trunk=args[0] + 1, trunk_raw=args[0], port=args[1] + 1)
     if cmd == CMD_CID and len(args) >= 3:
         # args: linea, tipo (01 osservato), numero cifre, cifre BCD
         return Message(
@@ -198,7 +199,7 @@ def parse(frame: bytes) -> Message:
         # 0-1 indice | 2 porta interno | 3 linea (da 0) | 4-7 MM GG hh mm |
         # 8-10 durata hh mm ss | 11-18 numero | 19.. ?
         m = Message(
-            "call_record", frame, trunk=args[3] + 1, trunk_raw=args[3], port=args[2],
+            "call_record", frame, trunk=args[3] + 1, trunk_raw=args[3], port=args[2] + 1,
             start=(bcd(args[4]), bcd(args[5]), bcd(args[6]), bcd(args[7])),
             duration=bcd(args[8]) * 3600 + bcd(args[9]) * 60 + bcd(args[10]),
             number=decode_digits(args[11:19]),
